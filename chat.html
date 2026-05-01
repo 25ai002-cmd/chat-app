@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Chat App</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial;
+            background: #111;
+            color: white;
+        }
+
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* LEFT SIDEBAR */
+        .sidebar {
+            width: 30%;
+            background: #1f2c34;
+            border-right: 1px solid #333;
+            overflow-y: auto;
+        }
+
+        .sidebar h2 {
+            padding: 15px;
+            margin: 0;
+            border-bottom: 1px solid #333;
+        }
+
+        .user {
+            padding: 10px;
+            border-bottom: 1px solid #2a3942;
+            cursor: pointer;
+        }
+
+        .user:hover {
+            background: #2a3942;
+        }
+
+        /* RIGHT CHAT AREA */
+        .chat-area {
+            width: 70%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-header {
+            padding: 15px;
+            background: #1f2c34;
+            border-bottom: 1px solid #333;
+        }
+
+        .chat-box {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            background: #0b141a;
+        }
+
+        .message {
+            padding: 8px 12px;
+            margin: 5px;
+            border-radius: 10px;
+            max-width: 60%;
+        }
+
+        .me {
+            background: #005c4b;
+            margin-left: auto;
+        }
+
+        .other {
+            background: #202c33;
+            margin-right: auto;
+        }
+
+        .input-area {
+            display: flex;
+            padding: 10px;
+            background: #1f2c34;
+        }
+
+        .input-area input {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            outline: none;
+        }
+
+        .input-area button {
+            padding: 10px;
+            background: #00a884;
+            border: none;
+            color: white;
+            cursor: pointer;
+        }
+
+        #online {
+            font-size: 12px;
+            color: lightgreen;
+            padding: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- LEFT -->
+    <div class="sidebar">
+        <h2>Chats</h2>
+
+        {% for u in users %}
+        {% if u != username %}
+        <div class="user" onclick="selectUser('{{u}}')">
+            {{u}}
+        </div>
+        {% endif %}
+        {% endfor %}
+
+        <div id="online"></div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="chat-area">
+        <div class="chat-header" id="chatWith">
+            Select a user
+        </div>
+
+        <div class="chat-box" id="chat"></div>
+
+        <div class="input-area">
+            <input id="msg" placeholder="Type message...">
+            <button onclick="send()">Send</button>
+        </div>
+    </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+
+<script>
+var socket = io();
+var username = "{{username}}";
+var currentUser = "";
+var currentRoom = "";
+var secret = "key123"; // demo encryption
+
+function encrypt(text){
+    return btoa(text + secret);
+}
+
+function decrypt(text){
+    return atob(text).replace(secret,"");
+}
+
+function selectUser(user){
+    currentUser = user;
+    document.getElementById("chatWith").innerText = "Chat with " + user;
+
+    currentRoom = [username, user].sort().join("_");
+    socket.emit("join_private", {room: currentRoom});
+
+    loadHistory(user);
+}
+
+function send(){
+    let msg = document.getElementById("msg").value;
+    if(!msg || !currentUser) return;
+
+    socket.emit("send_private", {
+        to: currentUser,
+        message: encrypt(msg)
+    });
+
+    document.getElementById("msg").value = "";
+}
+
+socket.on("receive_private", function(data){
+    let chat = document.getElementById("chat");
+
+    let div = document.createElement("div");
+    div.classList.add("message");
+
+    if(data.sender === username){
+        div.classList.add("me");
+    } else {
+        div.classList.add("other");
+    }
+
+    div.innerText = decrypt(data.message);
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+});
+
+async function loadHistory(user){
+    let res = await fetch("/history/" + user);
+    let data = await res.json();
+
+    let chat = document.getElementById("chat");
+    chat.innerHTML = "";
+
+    data.messages.forEach(m=>{
+        let div = document.createElement("div");
+        div.classList.add("message");
+
+        if(m[0] === username){
+            div.classList.add("me");
+        } else {
+            div.classList.add("other");
+        }
+
+        div.innerText = decrypt(m[1]);
+        chat.appendChild(div);
+    });
+}
+
+socket.on("online_users", function(users){
+    document.getElementById("online").innerText =
+        "Online: " + users.join(", ");
+});
+</script>
+
+</body>
+</html>
